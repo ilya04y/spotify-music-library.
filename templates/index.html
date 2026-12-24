@@ -1,59 +1,109 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Spotify Library Helper</title>
+<title>Spotify Music Library</title>
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#101512;color:#f1f5f2;font:16px system-ui, sans-serif}
-main{max-width:850px;margin:auto;padding:22px}.sub{color:#aab8ae}.panel{background:#1b241e;border:1px solid #35443a;border-radius:16px;padding:16px;margin:14px 0}
-button{background:#1ed760;color:#07150c;border:0;border-radius:10px;padding:12px 16px;font-weight:700;font-size:15px;cursor:pointer}
-button:disabled{opacity:.45;cursor:not-allowed}input{width:100%;padding:11px;border-radius:9px;border:1px solid #526157;background:#101712;color:white;margin:6px 0 12px}
-.track{padding:13px 0;border-bottom:1px solid #35443a}.track:last-child{border:0}.small{font-size:13px;color:#aab8ae}.result{margin:8px 0;padding:10px;background:#121a15;border-radius:10px}.result label{display:flex;gap:9px;align-items:flex-start}.status{margin-top:12px;white-space:pre-wrap}.pill{font-size:12px;background:#2c3c30;padding:3px 7px;border-radius:20px}
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#101512;color:#f1f5f2;font:16px system-ui,sans-serif}
+main{max-width:950px;margin:auto;padding:20px}.sub,.small{color:#aab8ae}.small{font-size:13px}.panel{background:#1b241e;border:1px solid #35443a;border-radius:16px;padding:16px;margin:14px 0}
+button{background:#1ed760;color:#07150c;border:0;border-radius:10px;padding:12px 16px;font-weight:700;font-size:15px;cursor:pointer;margin:4px 4px 4px 0}
+button.secondary{background:#34483a;color:#f1f5f2}button:disabled{opacity:.45;cursor:not-allowed}
+.track{padding:12px 0;border-bottom:1px solid #35443a}.result{margin:8px 0;padding:10px;background:#121a15;border-radius:10px}
+.result label{display:flex;gap:9px;align-items:flex-start}.status{margin-top:12px;white-space:pre-wrap}.progress{height:10px;background:#34483a;border-radius:20px;overflow:hidden}.bar{height:100%;width:0;background:#1ed760}
+input[type=checkbox]{width:auto;margin-top:4px}a{color:#75d99a}
 </style></head><body><main>
-<h1>Spotify Library Helper</h1>
-<p class="sub">Поиск аудиозаписей с открытой лицензией в Internet Archive. Сервис не извлекает музыку из Spotify и не обходит DRM.</p>
-<div class="panel"><b>Твой список</b><p id="count" class="sub">Загружаю список…</p>
-<div class="small">Треки обрабатываются по одному. Скачивание доступно только если страница источника явно указывает открытую лицензию.</div></div>
-<div class="panel"><h2>Поиск композиций</h2>
-<label>Исполнитель<input id="artist" placeholder="Исполнитель"></label>
-<label>Название<input id="title" placeholder="Название песни"></label>
-<button id="search">Найти разрешённые загрузки</button>
-<div id="results"></div><div id="status" class="status sub"></div>
+<h1>Spotify Music Library</h1>
+<p class="sub">Поиск по библиотеке из 602 треков. Для каждого трека доступны ссылки на все 7 выбранных сайтов; отдельный автоматический поиск выполняется в каталоге Internet Archive только по записям с явно указанной открытой лицензией. Защита и ограничения доступа не обходятся.</p>
+<div class="panel">
+ <h2>Твоя библиотека</h2><p id="count" class="sub">Загружаю список…</p>
+ <div class="progress"><div class="bar" id="bar"></div></div>
+ <p id="progressText" class="small">Поиск ещё не запускался.</p>
+ <button id="bulk">Искать в Internet Archive по всем трекам</button>
+ <button id="stop" class="secondary" disabled>Остановить поиск</button>
+ <button id="report" class="secondary" disabled>Скачать отчёт CSV</button>
+ <p class="small">Ссылки на 7 сайтов формируются отдельно для каждой композиции. Они открывают поиск Google с ограничением по домену, а не скрытые API сайтов. Internet Archive проверяется автоматически, последовательно. Если остановить поиск, уже найденные результаты сохранятся в этой вкладке.</p>
 </div>
-<div class="panel"><h2>Выбранные файлы</h2><p id="selected" class="sub">Ничего не выбрано</p>
-<button id="download" disabled>Скачать выбранное одним ZIP</button>
-<p class="small">Можно выбрать до 100 файлов в одном архиве. На телефоне браузер сохранит ZIP в папку «Загрузки».</p></div>
+<div class="panel">
+ <h2>Результаты поиска</h2>
+ <p id="summary" class="sub">Пока результатов нет.</p>
+ <div id="results"></div>
+</div>
+<div class="panel">
+ <h2>Скачивание</h2>
+ <p id="selected" class="sub">Выбрано файлов: 0</p>
+ <button id="download" disabled>Скачать выбранные (до 100) ZIP</button>
+ <p class="small">За один архив можно скачать до 100 файлов. При большем количестве скачивай несколькими партиями.</p>
+ <div id="downloadStatus" class="status sub"></div>
+</div>
 <script>
-let tracks=[], selected=[];
+let tracks=[], selected=[], reportRows=[], running=false, stopRequested=false, done=0, found=0;
+const sources=[['MP3Party','mp3party.net'],['MuzSky','muzsky.net'],['TuneMir','tunemir.com'],['Hitmo','mp3.hitmo.net'],['Sefon','sefon.pro'],['MP3XA','mp3xa.me'],['Lyrics.ws','lyrics.ws']];
+function sourceSearchUrl(domain,artist,title){const q=`site:${domain} ${artist||''} ${title}`.trim();return 'https://www.google.com/search?q='+encodeURIComponent(q);}
 const $=id=>document.getElementById(id);
-fetch('/tracks.json').then(r=>r.json()).then(data=>{tracks=data;$('count').textContent=`${tracks.length} записей; исходный порядок и повторы сохранены.`;});
-function update(){ $('selected').textContent=`Выбрано файлов: ${selected.length}`;$('download').disabled=!selected.length;}
-$('search').onclick=async()=>{
- const artist=$('artist').value.trim(), title=$('title').value.trim();
- if(!title){$('status').textContent='Введи название песни.';return;}
- $('status').textContent='Ищу…';$('results').innerHTML='';
- try{
-  const r=await fetch('/api/search?artist='+encodeURIComponent(artist)+'&title='+encodeURIComponent(title));
-  const d=await r.json(); if(!r.ok)throw Error(d.error||'Ошибка поиска');
-  if(!d.results.length){$('status').textContent='Не найдено записей с явно указанной открытой лицензией.';return;}
-  $('status').textContent=`Найдено вариантов: ${d.results.length}`;
-  d.results.forEach(item=>item.files.forEach(file=>{
-   const key=item.identifier+'|'+file.name;
-   const div=document.createElement('div');div.className='result';
-   const label=document.createElement('label');const cb=document.createElement('input');cb.type='checkbox';cb.style.width='auto';
-   cb.onchange=()=>{if(cb.checked){selected.push({identifier:item.identifier,filename:file.name,track:item.query_artist+' - '+item.query_title});}else{selected=selected.filter(x=>x.identifier+'|'+x.filename!==key);}update();};
-   const text=document.createElement('span');text.innerHTML=`<b></b><br><span class="small"></span><br><span class="small"></span>`;
-   text.children[0].textContent=item.title+' — '+item.creator;
-   text.children[1].textContent=file.name;
-   text.children[2].textContent='Лицензия: '+item.license;
-   const a=document.createElement('a');a.href=item.page;a.target='_blank';a.rel='noopener';a.textContent='Страница источника';a.className='small';
-   label.append(cb,text);div.append(label,a);$('results').append(div);
-  }));
- }catch(e){$('status').textContent=e.message;}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+fetch('/tracks.json').then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{
+ tracks=data;$('count').textContent=`${tracks.length} записей. Порядок и дубликаты сохранены.`;$('bulk').textContent=`Искать в Internet Archive по всем ${tracks.length} трекам`;
+}).catch(()=>$('count').textContent='Не удалось загрузить tracks.json. Проверь файлы проекта.');
+function updateSelected(){ $('selected').textContent=`Выбрано файлов: ${selected.length}`;$('download').disabled=!selected.length;}
+function renderResult(track,index,results,error){
+ const wrap=document.createElement('div');wrap.className='track';
+ let content=`<b>${index+1}. ${esc(track.artist)} — ${esc(track.title)}</b>`;
+ content+=`<div class="small" style="margin-top:7px"><b>Поиск на выбранных сайтах:</b><br>`+sources.map(([name,domain])=>`<a href="${esc(sourceSearchUrl(domain,track.artist,track.title))}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>`).join(' · ')+`</div>`;
+ if(error) content+=`<p class="small">${esc(error)}</p>`;
+ else if(!results.length) content+=`<p class="small">Подходящих записей с открытой лицензией не найдено.</p>`;
+ results.forEach(item=>{
+   found++;
+   content+=`<div class="result"><b>${esc(item.title)} — ${esc(item.creator)}</b><br><span class="small">Лицензия: ${esc(item.license)}</span><br><a href="${esc(item.page)}" target="_blank" rel="noopener">Страница источника</a>`;
+   item.files.forEach(file=>{
+    const key=JSON.stringify({identifier:item.identifier,filename:file.name});
+    content+=`<label><input type="checkbox" data-key="${esc(key)}"><span>${esc(file.name)} <span class="small">(${esc(file.format)})</span></span></label>`;
+   });
+   content+='</div>';
+ });
+ wrap.innerHTML=content;
+ wrap.querySelectorAll('input[type=checkbox]').forEach(cb=>cb.addEventListener('change',()=>{
+   const v=JSON.parse(cb.dataset.key);
+   if(cb.checked){selected.push({...v,track:track.artist+' - '+track.title});}
+   else selected=selected.filter(x=>!(x.identifier===v.identifier&&x.filename===v.filename));
+   updateSelected();
+ }));
+ $('results').append(wrap);
+}
+$('bulk').onclick=async()=>{
+ if(running||!tracks.length)return;
+ running=true;stopRequested=false;done=0;found=0;reportRows=[];$('results').innerHTML='';$('bulk').disabled=true;$('stop').disabled=false;$('report').disabled=true;
+ for(let i=0;i<tracks.length;i++){
+   if(stopRequested)break;
+   const t=tracks[i]; let d={results:[],error:null};
+   try{
+    const r=await fetch('/api/bulk-search-one',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({index:i,artist:t.artist,title:t.title})});
+    d=await r.json();if(!r.ok)d.error=d.error||'Ошибка запроса';
+   }catch(e){d.error='Не удалось связаться с сервером';}
+   renderResult(t,i,d.results||[],d.error);
+   reportRows.push({index:i+1,artist:t.artist,title:t.title,status:d.error?'ошибка':(d.results?.length?'найдено':'не найдено'),matches:d.results?.length||0});
+   done=i+1;$('bar').style.width=(done/tracks.length*100)+'%';
+   $('progressText').textContent=`Обработано ${done} из ${tracks.length}. Найдено вариантов: ${found}.`;
+   $('summary').textContent=`Обработано: ${done}; найдено вариантов: ${found}.`;
+   $('report').disabled=false;
+   // Short pause to avoid hammering the public catalog.
+   await new Promise(resolve=>setTimeout(resolve,250));
+ }
+ running=false;$('bulk').disabled=false;$('stop').disabled=true;
+ $('progressText').textContent=stopRequested?`Поиск остановлен: ${done} из ${tracks.length}.`:`Поиск завершён: ${done} из ${tracks.length}. Найдено вариантов: ${found}.`;
+ $('report').disabled=!reportRows.length;
+};
+$('stop').onclick=()=>{stopRequested=true;$('stop').disabled=true;};
+$('report').onclick=()=>{
+ const rows=[['№','Исполнитель','Название','Статус','Совпадений'],...reportRows.map(x=>[x.index,x.artist,x.title,x.status,x.matches])];
+ const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+ const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='spotify-library-search-report.csv';a.click();URL.revokeObjectURL(url);
 };
 $('download').onclick=async()=>{
- $('status').textContent='Готовлю ZIP…';$('download').disabled=true;
- try{const r=await fetch('/api/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({selections:selected})});
- if(!r.ok){const d=await r.json();throw Error(d.error||'Ошибка скачивания');}
- const blob=await r.blob(), url=URL.createObjectURL(blob), a=document.createElement('a');a.href=url;a.download='spotify-library-downloads.zip';a.click();URL.revokeObjectURL(url);$('status').textContent='Загрузка архива началась.';
- }catch(e){$('status').textContent=e.message;}finally{update();}
+ if(!selected.length)return;
+ if(selected.length>100){$('downloadStatus').textContent='Сейчас выбрано больше 100 файлов. Сними часть отметок и скачай несколько архивов.';return;}
+ $('downloadStatus').textContent='Проверяю лицензии и готовлю ZIP…';$('download').disabled=true;
+ try{
+  const r=await fetch('/api/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({selections:selected})});
+  if(!r.ok){const d=await r.json();throw Error(d.error||'Ошибка скачивания');}
+  const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='spotify-library-downloads.zip';a.click();URL.revokeObjectURL(url);$('downloadStatus').textContent='Архив подготовлен. Проверь папку «Загрузки».';
+ }catch(e){$('downloadStatus').textContent=e.message;}finally{updateSelected();}
 };
 </script></main></body></html>

@@ -1,15 +1,24 @@
-# Spotify Music Library Helper
+# Spotify Music Library
 
-A small Flask app for searching Internet Archive for audio items whose metadata explicitly declares a Creative Commons or public-domain license. It does not download Spotify offline cache, bypass DRM, or provide a way to obtain copyrighted commercial recordings without permission.
+Веб-приложение для работы со списком Spotify Liked Songs. Сохраняет исходный порядок и дубликаты.
 
-## Deploy on Render
-1. Upload the contents of this folder to your GitHub repository (repository root).
-2. In Render, choose **New → Web Service** and connect `spotify-music-library`.
-3. Render detects `render.yaml`; deploy.
-4. Open the service URL. The app uses `tracks.txt` as the preserved original list and `static/tracks.json` as its searchable representation.
+## Поиск
 
-## Notes
-- Internet Archive metadata may be incomplete or inaccurate. Review the license and source page before downloading.
-- Search is one track at a time; not every track will have a legal free download.
-- ZIP creation supports up to 100 selected files per request.
-- The free hosting tier may sleep when idle and has resource/time limits.
+- Автоматический поиск выполняется в Internet Archive. В выдачу включаются только записи, у которых в метаданных явно указана лицензия Creative Commons или Public Domain. Перед скачиванием лицензия проверяется повторно.
+- Для каждого трека доступны поисковые ссылки на все семь выбранных пользователем сайтов: MP3Party, MuzSky, TuneMir, Hitmo, Sefon, MP3XA и Lyrics.ws. Ссылки ведут на Google-поиск с ограничением по домену, чтобы не зависеть от неподтверждённых внутренних API и не обходить защиту сайтов. Результаты по этим сайтам пользователь открывает и проверяет вручную.
+- Lyrics.ws — в первую очередь база текстов песен и музыкальный поиск, а не подтверждённый каталог MP3.
+
+## Скачивание
+
+Из Internet Archive можно скачать выбранные аудиофайлы, только если у записи указана распознаваемая открытая лицензия. Это не является юридической гарантией прав на каждую конкретную запись: перед использованием проверьте условия лицензии и права на композицию/запись. Наличие кнопки скачивания на стороннем сайте само по себе не означает разрешение правообладателя.
+
+Приложение не обходит DRM, CAPTCHA, авторизацию, платные ограничения, антибот-защиту или иные ограничения доступа и распространения. Не извлекает скрытые прямые ссылки на аудио.
+
+## Запуск локально
+
+```bash
+pip install -r requirements.txt
+python app.py
+```
+
+На Render используется `render.yaml`.
